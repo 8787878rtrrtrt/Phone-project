@@ -9,44 +9,85 @@ jobs:
   build:
     runs-on: ubuntu-22.04
 
-    steps:
-      - uses: actions/checkout@v4
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
+    steps:
+      # 1. دریافت پروژه
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. نصب پیش‌نیازها
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev build-essential
+          sudo apt-get install -y \
+            git zip unzip \
+            python3-pip \
+            autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev \
+            cmake libffi-dev libssl-dev \
+            build-essential
 
+      # 3. نصب Java 17
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 4. بررسی Java
+      - name: Verify Java
+        run: |
+          java -version
+          echo "JAVA_HOME=$JAVA_HOME"
+
+      # 5. نصب Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
+      # 6. اصلاح مسیر SDK Manager
       - name: Fix Android SDK paths
         run: |
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_ROOT="$ANDROID_HOME"
+
           mkdir -p "$SDK_ROOT/tools/bin"
+
           SDKMANAGER=$(find "$SDK_ROOT" -type f -name sdkmanager | head -n 1)
+
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found!"
+            echo "ERROR: sdkmanager not found!"
             exit 1
           fi
+
           ln -sf "$SDKMANAGER" "$SDK_ROOT/tools/bin/sdkmanager"
+
           chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
 
+          echo "SDK Manager:"
+          "$SDK_ROOT/tools/bin/sdkmanager" --version
+
+      # 7. نصب Python
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
+      # 8. نصب Buildozer
       - name: Install Buildozer
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install buildozer cython==0.29.36
 
+      # 9. ساخت APK
       - name: Build APK
-        run: buildozer -v android debug
+        run: |
+          buildozer -v android debug
 
+      # 10. دریافت APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
